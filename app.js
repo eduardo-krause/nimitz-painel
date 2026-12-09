@@ -323,9 +323,9 @@ function infoCliente(t){
   if(ext.length) return {externo:true, nome:ext.join(", ")};
   /* Sem cliente externo no campo não quer dizer interna: o cliente pode não
      estar cadastrado no Jira ainda (ex.: NMTZ-12658, cliente VIASOFT-7). Chamado
-     aberto no suporte (ticket preenchido ou aberto pelo Movidesk) é externo;
+     aberto no suporte (ticket real — "0" e vazio não contam — ou aberto pelo Movidesk) é externo;
      então mostra "Externa" em vez de "Interna". */
-  if(String(t.ticket||"").trim() || norm(t.reporter)==="movidesk") return {externo:true, nome:"Externa"};
+  if(/[1-9]/.test(String(t.ticket||"")) || norm(t.reporter)==="movidesk") return {externo:true, nome:"Externa"};
   return {externo:false, nome:"Interna"};
 }
 

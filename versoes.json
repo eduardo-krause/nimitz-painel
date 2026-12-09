@@ -1,5 +1,12 @@
 [
  {
+  "v": "20261209b",
+  "data": "09/12/2026",
+  "itens": [
+   "Corrige coluna Cliente: ticket 0 não conta como suporte (tudo aparecia Externa)"
+  ]
+ },
+ {
   "v": "20261209a",
   "data": "09/12/2026",
   "itens": [
