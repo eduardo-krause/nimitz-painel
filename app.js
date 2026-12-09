@@ -320,7 +320,13 @@ function ehInterno(p){
 function infoCliente(t){
   var partes = String(t.cliente||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
   var ext = partes.filter(function(p){ return !ehInterno(p); });
-  return ext.length ? {externo:true, nome:ext.join(", ")} : {externo:false, nome:"Interna"};
+  if(ext.length) return {externo:true, nome:ext.join(", ")};
+  /* Sem cliente externo no campo não quer dizer interna: o cliente pode não
+     estar cadastrado no Jira ainda (ex.: NMTZ-12658, cliente VIASOFT-7). Chamado
+     aberto no suporte (ticket preenchido ou aberto pelo Movidesk) é externo;
+     então mostra "Externa" em vez de "Interna". */
+  if(String(t.ticket||"").trim() || norm(t.reporter)==="movidesk") return {externo:true, nome:"Externa"};
+  return {externo:false, nome:"Interna"};
 }
 
 /* Utilitários da checklist, os mesmos do Painel de Tarefas. As cores saem dos

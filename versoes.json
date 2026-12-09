@@ -1,5 +1,12 @@
 [
  {
+  "v": "20261209a",
+  "data": "09/12/2026",
+  "itens": [
+   "Coluna Cliente: tarefa sem cliente externo mas com ticket do suporte ou aberta pelo Movidesk aparece como Externa, não Interna"
+  ]
+ },
+ {
   "v": "20261126d",
   "data": "26/11/2026",
   "itens": [
