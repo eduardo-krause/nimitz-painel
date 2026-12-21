@@ -420,7 +420,7 @@ var state = {
      aqui é a que o time de fato segue; quem quiser o rank do board troca no
      seletor. Como esta escolha NÃO entra em salvarPref(), ela volta ao padrão a
      cada abertura, e é por isso que o padrão é quem manda. */
-  clOrdenacao: "manual",
+  clOrdenacao: "prioridade",
   /* Ordenação por COLUNA da Checklist: é uma olhada, não configuração. Não
      entra em salvarPref() e zera ao sair da aba — ver o clique das abas. Fica
      separada de clOrdenacao porque não a substitui: a ordem definida continua
@@ -1730,10 +1730,9 @@ function montarShell(){
   +     '<div class="toolbar-dir" id="cl-toolbar-dir">'
   +       '<select id="sel-ordenacao" class="sel-inline" title="Como ordenar a lista. '
   +         'Prioridade vai da maior para a menor e desempata pela data de entrega mais '
-  +         'distante; a ordem definida é a que se arrasta aqui e também vale para todo o time.">'
+  +         'distante.">'
   +         '<option value="prioridade">Prioridade</option>'
   +         '<option value="entrega">Prazo de entrega</option>'
-  +         '<option value="manual">Ordem definida</option>'
   +       '</select>'
   +     '</div>'
   +   '</div>'
@@ -2934,7 +2933,7 @@ function clTituloOrd(c, on){
   if(!on) return "Ordenar por "+c.rot+" — as concluídas seguem no fim";
   return state.clSort.dir === "asc"
     ? "Ordenado por "+c.rot+", crescente — clique para inverter"
-    : "Ordenado por "+c.rot+", decrescente — clique para voltar à ordem definida";
+    : "Ordenado por "+c.rot+", decrescente — clique para voltar à ordenação padrão";
 }
 function renderClCols(){
   if(!el["cl-cols"]) return;
@@ -3032,7 +3031,7 @@ function renderClList(){
     var celPos = estado === "feita" ? '<span class="cl-pos"></span>'
       : '<span class="cl-pos"><input type="text" inputmode="numeric" data-pos="1" value="'+d.posicoes.get(t.key)+'"'
         + (podeArrastar ? ' title="Digite a posição e tecle Enter: 1 manda para o topo, 3 para a terceira linha. Número dentro de Esta semana põe a tarefa na semana; além dela, em Demais. A ordem vale para o time."'
-                        : ' disabled title="Para mudar a posição, deixe a ordenação em “Ordem definida” e sem ordenar por coluna"')+'></span>';
+                        : ' disabled title="A posição manual não está mais disponível"')+'></span>';
     var celSem = estado === "feita" ? '<span class="cl-sem"></span>'
       : '<span class="cl-sem">'+(naSemana
           ? '<button type="button" data-sem="demais" title="Passar para Demais tarefas'
@@ -3041,7 +3040,6 @@ function renderClList(){
             + (clSemanaPorPrazo(t) ? "" : " (a Entrega não pede; vale para a equipe)")+'">'+icon("up",15)+'</button>')
         + '</span>';
     partes.push('<div class="cl-row '+rowCls+'" draggable="'+(podeArrastar?"true":"false")+'"'
-      + ' title="'+(podeArrastar?"":"Para reordenar arrastando, mude a ordenação para “Ordem definida”")+'"'
       + ' data-grupo="'+(estado==="feita"?"feita":naSemana?"semana":"ativo")+'"'
       + ' data-key="'+encodeURIComponent(t.key)+'" data-idx="'+i+'">'
       + '<span class="cl-stripe" style="'+faixa+'"></span>'

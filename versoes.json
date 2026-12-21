@@ -1,5 +1,12 @@
 [
  {
+  "v": "20261221d",
+  "data": "21/12/2026",
+  "itens": [
+   "Checklist: remove a ordenação 'Ordem definida'; padrão passa a ser Prioridade"
+  ]
+ },
+ {
   "v": "20261221c",
   "data": "21/12/2026",
   "itens": [
