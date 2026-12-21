@@ -405,7 +405,7 @@ var state = {
   /* Chave da tarefa cujas Versões corrigidas estão sendo gravadas no Jira agora, ou
      null. Trava o seletor das linhas enquanto a escrita está no ar. */
   hgGravando: null,
-  hgSelModo: false, hgSel: {},
+  hgSelModo: false, hgSel: {}, clSelModo: false, clSel: {},
   hgRascunho: {},
   entRascunho: {},
   versoesJira: null,        // versões permitidas do campo Versões corrigidas (fixVersions), lidas do Jira (sem as arquivadas)
@@ -1724,6 +1724,9 @@ function montarShell(){
   +       'feitas e vão para o fim da lista, riscadas. Se você desmarcar na mão, sua escolha prevalece.</div>'
   +       '<div class="pop-lista" id="pop-feito-lista"></div></div></div>'
   +     botaoColunas("checklist")
+  +     '<button class="btn" id="bt-cl-massa" title="Mostra uma caixa de seleção em cada tarefa para trocar a versão de várias de uma vez">'
+  +       icon("flask",14)+' Versão em massa</button>'
+  +     '<button class="btn hidden" id="bt-cl-massa-ok" title="Abre a janela para escolher o campo e a versão das tarefas marcadas"></button>'
   +     '<div class="toolbar-dir" id="cl-toolbar-dir">'
   +       '<select id="sel-ordenacao" class="sel-inline" title="Como ordenar a lista. '
   +         'Prioridade vai da maior para a menor e desempata pela data de entrega mais '
@@ -1820,7 +1823,7 @@ function montarShell(){
    "bt-teste","pop-teste","pop-teste-lista","ct-teste",
    "bt-feito","pop-feito","pop-feito-lista","ct-feito",
    "sel-ordenacao","cl-list","cl-rows","cl-cols","cl-toolbar-dir",
-   "sel-cl-versao","cl-lote","cl-lote-msg","bt-cl-descartar","bt-cl-aplicar"
+   "bt-cl-massa","bt-cl-massa-ok","sel-cl-versao","cl-lote","cl-lote-msg","bt-cl-descartar","bt-cl-aplicar"
   ].forEach(function(id){ el[id]=document.getElementById(id); });
 }
 
@@ -2936,7 +2939,9 @@ function clTituloOrd(c, on){
 function renderClCols(){
   if(!el["cl-cols"]) return;
   aplicarCssColunas();
-  el["cl-cols"].innerHTML = colunasCabecalho("checklist", CL_COLUNAS).map(function(c){
+  el["cl-cols"].innerHTML = (state.clSelModo
+    ? '<span class="hg-sel"><input type="checkbox" data-sel-todas="1" title="Selecionar todas as tarefas da lista"></span>' : '')
+  + colunasCabecalho("checklist", CL_COLUNAS).map(function(c){
     var dentro;
     if(c.ord){
       var on = state.clSort.col === c.ord;
@@ -2948,6 +2953,7 @@ function renderClCols(){
     }
     return '<span class="'+c.cls+'"'+moverAttr("checklist", c)+(c.w ? ' style="width:'+c.w+'px"' : '')+'>'+dentro+'</span>';
   }).join("");
+  ligarSelTodas("cl");
   el["cl-cols"].querySelectorAll("[data-ord]").forEach(function(b){
     b.onclick = function(){ clOrdenarPor(b.getAttribute("data-ord")); };
   });
@@ -3039,6 +3045,7 @@ function renderClList(){
       + ' data-grupo="'+(estado==="feita"?"feita":naSemana?"semana":"ativo")+'"'
       + ' data-key="'+encodeURIComponent(t.key)+'" data-idx="'+i+'">'
       + '<span class="cl-stripe" style="'+faixa+'"></span>'
+      + (state.clSelModo ? '<span class="hg-sel"><input type="checkbox" data-sel="1"'+(state.clSel[t.key] ? " checked" : "")+' title="Selecionar para alterar a versão"></span>' : '')
       + '<span class="grip">'+icon("grip",14)+'</span>'
       + celPos
       + celSem
@@ -3069,6 +3076,7 @@ function renderClList(){
   });
   el["cl-rows"].innerHTML = partes.join("");
   wireClRows();
+  atualizarBotaoMassa("cl");
 }
 
 function wireClRows(){
@@ -3077,6 +3085,7 @@ function wireClRows(){
     var t = state.tarefas.filter(function(x){return x.key===key;})[0];
     if(!t) return;
 
+    ligarSelLinha("cl", row, key);
     var inPos = row.querySelector("[data-pos]");
     if(inPos && !inPos.disabled){
       inPos.addEventListener("mousedown", function(e){ e.stopPropagation(); });
@@ -3503,15 +3512,7 @@ function renderHgCols(){
     }
     return '<span class="'+c.cls+'"'+moverAttr("homolog", c)+(c.tit ? ' title="'+esc(c.tit)+'"' : '')+(c.w ? ' style="width:'+c.w+'px"' : '')+'>'+dentro+'</span>';
   }).join("");
-  var selTodas = el["hg-cols"].querySelector("[data-sel-todas]");
-  if(selTodas){
-    var vis = hgDerivados().visiveis;
-    selTodas.checked = vis.length > 0 && vis.every(function(t){ return state.hgSel[t.key]; });
-    selTodas.onchange = function(){
-      vis.forEach(function(t){ if(selTodas.checked) state.hgSel[t.key] = true; else delete state.hgSel[t.key]; });
-      renderHomolog();
-    };
-  }
+  ligarSelTodas("hg");
   el["hg-cols"].querySelectorAll("[data-ord]").forEach(function(b){
     b.onclick = function(){ hgOrdenarPor(b.getAttribute("data-ord")); };
   });
@@ -3760,7 +3761,7 @@ function renderHomolog(){
   el["bt-hg-grava-sim"].classList.toggle("on", hgGravaJira());
   if(hgGravaJira() && state.aba === "homolog") carregarVersoesJira(false);
   renderLote();
-  atualizarBotaoMassa();
+  atualizarBotaoMassa("hg");
 
   /* O botão das removidas só aparece quando há o que mostrar — e continua
      aparecendo enquanto a vista está aberta, senão ele sumiria debaixo do
@@ -3838,13 +3839,7 @@ function ligarLinhasHomolog(){
     var key = decodeURIComponent(row.getAttribute("data-key"));
     var bt = row.querySelector("[data-marca]");
     if(bt) bt.onclick = function(){ alternarHomolog(key); };
-    var cs = row.querySelector("[data-sel]");
-    if(cs) cs.onchange = function(){
-      if(cs.checked) state.hgSel[key] = true; else delete state.hgSel[key];
-      atualizarBotaoMassa();
-      var td = el["hg-cols"] && el["hg-cols"].querySelector("[data-sel-todas]");
-      if(td){ var vis = hgDerivados().visiveis; td.checked = vis.length > 0 && vis.every(function(t){ return state.hgSel[t.key]; }); }
-    };
+    ligarSelLinha("hg", row, key);
     /* "change", e não "input": a observação é campo de texto e cada tecla
        marcaria o pacote como sujo — no automático isso seria uma publicação
        (e uma recarga geral) por letra digitada. */
@@ -4057,36 +4052,63 @@ function preencherLote(p, visiveisDe){
    (corrigida, entrega ou as duas) e a versão. NÃO grava nada no Jira: só
    preenche o rascunho de cada tarefa — o mesmo das caixas por linha —, e quem
    grava continua sendo o "Aplicar no Jira", com a confirmação de sempre. */
-function alternarModoMassa(){
-  if(!state.hgSelModo){
+function visiveisMassa(p){ return p === "cl" ? clDerivados().visiveis : hgDerivados().visiveis; }
+function repintarMassa(p){
+  if(p === "cl") renderChecklistAll(); else { renderHgCols(); renderHomolog(); }
+}
+function alternarModoMassa(p){
+  if(!state[p+"SelModo"]){
     if(!hgGravaJira()){
       avisar("info","Ligue \"Versão grava no Jira\" (Sim) na barra da Homologação para alterar versões em massa.");
       return;
     }
     if(state.hgGravando || state.carregando) return;
   }
-  state.hgSelModo = !state.hgSelModo;
-  state.hgSel = {};
-  renderHgCols();
-  renderHomolog();
+  state[p+"SelModo"] = !state[p+"SelModo"];
+  state[p+"Sel"] = {};
+  repintarMassa(p);
 }
-function selecionadasMassa(){
-  return Object.keys(state.hgSel).filter(function(k){ return state.hgSel[k] && tarefaPorChave(k); });
+function selecionadasMassa(p){
+  var sel = state[p+"Sel"];
+  return Object.keys(sel).filter(function(k){ return sel[k] && tarefaPorChave(k); });
 }
-function atualizarBotaoMassa(){
-  if(!el["bt-hg-massa"]) return;
-  if(state.hgSelModo && !hgGravaJira()){ state.hgSelModo = false; state.hgSel = {}; }
-  var on = state.hgSelModo;
-  el["bt-hg-massa"].classList.toggle("btn-on", on);
-  el["bt-hg-massa"].innerHTML = on ? icon("x",14)+" Cancelar seleção" : icon("flask",14)+" Versão em massa";
-  var n = on ? selecionadasMassa().length : 0;
-  el["bt-hg-massa-ok"].classList.toggle("hidden", !on);
-  el["bt-hg-massa-ok"].classList.add("btn-primary");
-  el["bt-hg-massa-ok"].disabled = !n;
-  el["bt-hg-massa-ok"].innerHTML = icon("check",14)+" Alterar versão ("+n+")";
+function ligarSelTodas(p){
+  var cab = el[p+"-cols"], td = cab && cab.querySelector("[data-sel-todas]");
+  if(!td) return;
+  var vis = visiveisMassa(p), sel = state[p+"Sel"];
+  td.checked = vis.length > 0 && vis.every(function(t){ return sel[t.key]; });
+  td.onchange = function(){
+    vis.forEach(function(t){ if(td.checked) sel[t.key] = true; else delete sel[t.key]; });
+    if(p === "cl") renderClList(); else renderHomolog();
+  };
 }
-function abrirVersaoEmMassa(){
-  var chaves = selecionadasMassa();
+function ligarSelLinha(p, row, key){
+  var cs = row.querySelector("[data-sel]");
+  if(!cs) return;
+  cs.addEventListener("mousedown", function(e){ e.stopPropagation(); });
+  cs.onchange = function(){
+    var sel = state[p+"Sel"];
+    if(cs.checked) sel[key] = true; else delete sel[key];
+    atualizarBotaoMassa(p);
+    var td = el[p+"-cols"].querySelector("[data-sel-todas]");
+    if(td){ var vis = visiveisMassa(p); td.checked = vis.length > 0 && vis.every(function(t){ return sel[t.key]; }); }
+  };
+}
+function atualizarBotaoMassa(p){
+  var bt = el["bt-"+p+"-massa"], ok = el["bt-"+p+"-massa-ok"];
+  if(!bt) return;
+  if(state[p+"SelModo"] && !hgGravaJira()){ state[p+"SelModo"] = false; state[p+"Sel"] = {}; }
+  var on = state[p+"SelModo"];
+  bt.classList.toggle("btn-on", on);
+  bt.innerHTML = on ? icon("x",14)+" Cancelar seleção" : icon("flask",14)+" Versão em massa";
+  var n = on ? selecionadasMassa(p).length : 0;
+  ok.classList.toggle("hidden", !on);
+  ok.classList.add("btn-primary");
+  ok.disabled = !n;
+  ok.innerHTML = icon("check",14)+" Alterar versão ("+n+")";
+}
+function abrirVersaoEmMassa(p){
+  var chaves = selecionadasMassa(p);
   if(!chaves.length) return;
   var futuras = versoesBaseAjuste().futuras, base = versoesBaseAjuste().base.filter(function(v){ return futuras.indexOf(v) === -1; });
   function opt(v){ return '<option value="'+esc(v)+'">'+esc(v)+'</option>'; }
@@ -4116,9 +4138,8 @@ function abrirVersaoEmMassa(){
     var cs = campos();
     q("l-corr").classList.toggle("hidden", cs.indexOf("corr") === -1);
     q("l-ent").classList.toggle("hidden", cs.indexOf("ent") === -1);
-    q("t-corr").textContent = cs.length === 2 ? "Nova versão corrigida" : (cs[0] === "ent" ? "Nova versão de entrega" : "Nova versão corrigida");
-    if(cs[0] === "ent" && cs.length === 1){ /* uma só caixa: a de entrega usa a primeira */ }
-    q("sim").disabled = !cs.every(function(c){ return q("v-"+(cs.length===1 ? "corr" : c)).value; });
+    q("t-corr").textContent = cs.length === 2 ? "Nova versão corrigida" : "Nova versão corrigida";
+    q("sim").disabled = !cs.every(function(c){ return q("v-"+c).value; });
   }
   function fechar(){ fundo.remove(); }
   q("campo").onchange = atualizar; q("v-corr").onchange = atualizar; q("v-ent").onchange = atualizar;
@@ -4126,7 +4147,7 @@ function abrirVersaoEmMassa(){
   fundo.onclick = function(e){ if(e.target === fundo) fechar(); };
   q("sim").onclick = function(){
     var cs = campos(), n = 0, valores = {};
-    cs.forEach(function(c){ valores[c] = q("v-"+(cs.length===1 ? "corr" : c)).value; });
+    cs.forEach(function(c){ valores[c] = q("v-"+c).value; });
     cs.forEach(function(campo){
       var C = CAMPO_VERSAO[campo], mapa = C.rascunho(), valor = valores[campo];
       chaves.forEach(function(k){
@@ -4138,7 +4159,7 @@ function abrirVersaoEmMassa(){
     });
     salvarRascunho();
     fechar();
-    state.hgSelModo = false; state.hgSel = {};
+    state.hgSelModo = false; state.hgSel = {}; state.clSelModo = false; state.clSel = {};
     renderHgCols();
     renderVersaoAbas();
     avisar(n ? "info" : "warn", n
@@ -4577,8 +4598,10 @@ function ligarEventos(){
   el["bt-hg-grava-sim"].onclick = function(){ trocarGravaJira(true); };
   el["bt-hg-aplicar"].onclick = aplicarRascunho;
   el["bt-hg-descartar"].onclick = descartarRascunho;
-  el["bt-hg-massa"].onclick = alternarModoMassa;
-  el["bt-hg-massa-ok"].onclick = abrirVersaoEmMassa;
+  el["bt-hg-massa"].onclick = function(){ alternarModoMassa("hg"); };
+  el["bt-hg-massa-ok"].onclick = function(){ abrirVersaoEmMassa("hg"); };
+  el["bt-cl-massa"].onclick = function(){ alternarModoMassa("cl"); };
+  el["bt-cl-massa-ok"].onclick = function(){ abrirVersaoEmMassa("cl"); };
   el["bt-hg-pendentes"].onclick = function(){ state.hgSoPendentes = !state.hgSoPendentes; renderHomolog(); };
   el["bt-hg-add"].onclick = function(){
     togglePop("pop-hg-add", function(){
