@@ -420,7 +420,7 @@ var state = {
      aqui é a que o time de fato segue; quem quiser o rank do board troca no
      seletor. Como esta escolha NÃO entra em salvarPref(), ela volta ao padrão a
      cada abertura, e é por isso que o padrão é quem manda. */
-  clOrdenacao: "prioridade",
+  clOrdenacao: "manual",
   /* Ordenação por COLUNA da Checklist: é uma olhada, não configuração. Não
      entra em salvarPref() e zera ao sair da aba — ver o clique das abas. Fica
      separada de clOrdenacao porque não a substitui: a ordem definida continua
@@ -1728,12 +1728,6 @@ function montarShell(){
   +       icon("flask",14)+' Versão em massa</button>'
   +     '<button class="btn hidden" id="bt-cl-massa-ok" title="Abre a janela para escolher o campo e a versão das tarefas marcadas"></button>'
   +     '<div class="toolbar-dir" id="cl-toolbar-dir">'
-  +       '<select id="sel-ordenacao" class="sel-inline" title="Como ordenar a lista. '
-  +         'Prioridade vai da maior para a menor e desempata pela data de entrega mais '
-  +         'distante.">'
-  +         '<option value="prioridade">Prioridade</option>'
-  +         '<option value="entrega">Prazo de entrega</option>'
-  +       '</select>'
   +     '</div>'
   +   '</div>'
   +   '<div class="hg-lote hidden" id="cl-lote">'+icon("alert",14)
@@ -1821,7 +1815,7 @@ function montarShell(){
    "bt-cl-status","pop-cl-status","pop-cl-status-lista","ct-cl-status",
    "bt-teste","pop-teste","pop-teste-lista","ct-teste",
    "bt-feito","pop-feito","pop-feito-lista","ct-feito",
-   "sel-ordenacao","cl-list","cl-rows","cl-cols","cl-toolbar-dir",
+   "cl-list","cl-rows","cl-cols","cl-toolbar-dir",
    "bt-cl-massa","bt-cl-massa-ok","sel-cl-versao","cl-lote","cl-lote-msg","bt-cl-descartar","bt-cl-aplicar"
   ].forEach(function(id){ el[id]=document.getElementById(id); });
 }
@@ -2933,7 +2927,7 @@ function clTituloOrd(c, on){
   if(!on) return "Ordenar por "+c.rot+" — as concluídas seguem no fim";
   return state.clSort.dir === "asc"
     ? "Ordenado por "+c.rot+", crescente — clique para inverter"
-    : "Ordenado por "+c.rot+", decrescente — clique para voltar à ordenação padrão";
+    : "Ordenado por "+c.rot+", decrescente — clique para voltar à ordem definida";
 }
 function renderClCols(){
   if(!el["cl-cols"]) return;
@@ -3031,7 +3025,7 @@ function renderClList(){
     var celPos = estado === "feita" ? '<span class="cl-pos"></span>'
       : '<span class="cl-pos"><input type="text" inputmode="numeric" data-pos="1" value="'+d.posicoes.get(t.key)+'"'
         + (podeArrastar ? ' title="Digite a posição e tecle Enter: 1 manda para o topo, 3 para a terceira linha. Número dentro de Esta semana põe a tarefa na semana; além dela, em Demais. A ordem vale para o time."'
-                        : ' disabled title="A posição manual não está mais disponível"')+'></span>';
+                        : ' disabled title="Para mudar a posição, deixe a lista sem ordenar por coluna"')+'></span>';
     var celSem = estado === "feita" ? '<span class="cl-sem"></span>'
       : '<span class="cl-sem">'+(naSemana
           ? '<button type="button" data-sem="demais" title="Passar para Demais tarefas'
@@ -3040,6 +3034,7 @@ function renderClList(){
             + (clSemanaPorPrazo(t) ? "" : " (a Entrega não pede; vale para a equipe)")+'">'+icon("up",15)+'</button>')
         + '</span>';
     partes.push('<div class="cl-row '+rowCls+'" draggable="'+(podeArrastar?"true":"false")+'"'
+      + ' title="'+(podeArrastar?"":"Para reordenar arrastando, tire a ordenação por coluna")+'"'
       + ' data-grupo="'+(estado==="feita"?"feita":naSemana?"semana":"ativo")+'"'
       + ' data-key="'+encodeURIComponent(t.key)+'" data-idx="'+i+'">'
       + '<span class="cl-stripe" style="'+faixa+'"></span>'
@@ -4681,10 +4676,6 @@ function ligarEventos(){
   el["bt-teste"].onclick = function(){ togglePop("pop-teste", renderStatusPanels); };
   el["bt-feito"].onclick = function(){ togglePop("pop-feito", renderStatusPanels); };
 
-  el["sel-ordenacao"].value = state.clOrdenacao;
-  el["sel-ordenacao"].addEventListener("change", function(){
-    state.clOrdenacao = el["sel-ordenacao"].value; renderClList();
-  });
 
   /* A rolagem automática precisa ficar no container, e não só nas linhas:
      sobre um separador ("Concluídas") ou sobre o espaço vazio no fim da lista

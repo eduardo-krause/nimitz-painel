@@ -1,5 +1,12 @@
 [
  {
+  "v": "20261221e",
+  "data": "21/12/2026",
+  "itens": [
+   "Checklist: remove o seletor de ordenação; fica só a Ordem definida (arrastar e posição voltam a funcionar)"
+  ]
+ },
+ {
   "v": "20261221d",
   "data": "21/12/2026",
   "itens": [
