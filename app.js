@@ -405,6 +405,7 @@ var state = {
   /* Chave da tarefa cujas Versões corrigidas estão sendo gravadas no Jira agora, ou
      null. Trava o seletor das linhas enquanto a escrita está no ar. */
   hgGravando: null,
+  hgSelModo: false, hgSel: {},
   hgRascunho: {},
   entRascunho: {},
   versoesJira: null,        // versões permitidas do campo Versões corrigidas (fixVersions), lidas do Jira (sem as arquivadas)
@@ -1773,8 +1774,6 @@ function montarShell(){
   +         '<div class="pop-search">'+icon("search",13)+'<input id="in-busca-hg-add" placeholder="Chave ou resumo…"></div>'
   +         '<div class="pop-lista" id="pop-hg-add-lista"></div></div>'
   +     '</div>'
-  +     '<button class="btn" id="bt-hg-massa" title="Escolhe várias tarefas da lista e troca a versão corrigida ou a versão de entrega de todas de uma vez">'
-  +       icon("flask",14)+' Versão em massa</button>'
   +     '<button class="btn hidden" id="bt-hg-fora" title="Mostra as tarefas que o time tirou da fila, para conferir ou trazer de volta">'
   +       icon("ban",14)+' Removidas <span class="contador" id="ct-hg-fora"></span></button>'
   /* A chave da gravação. Segmentada e escrita, como a da replicação: dá para
@@ -1785,6 +1784,9 @@ function montarShell(){
   +       '<span class="seg-cx"><button type="button" id="bt-hg-grava-nao">Não</button>'
   +       '<button type="button" id="bt-hg-grava-sim">Sim</button></span></div>'
   +     botaoColunas("homolog")
+  +     '<button class="btn" id="bt-hg-massa" title="Mostra uma caixa de seleção em cada tarefa para trocar a versão de várias de uma vez">'
+  +       icon("flask",14)+' Versão em massa</button>'
+  +     '<button class="btn hidden" id="bt-hg-massa-ok" title="Abre a janela para escolher o campo e a versão das tarefas marcadas"></button>'
   +     '<div class="toolbar-dir"><span id="hg-cont"></span></div>'
   +   '</div>'
   +   '<div class="hg-lote hidden" id="hg-lote">'+icon("alert",14)
@@ -1808,7 +1810,7 @@ function montarShell(){
    "scroll","tabela","colgroup","thead","tbody","vazio","rodape","cx-versao","sel-versao",
    "badge-cl","badge-hg","painel-tabela","painel-checklist","painel-homolog",
    "hg-sub","hg-trilha","hg-trilha-txt","hg-pills","in-busca-hg","sel-hg-versao","sel-hg-status",
-   "bt-hg-pendentes","bt-hg-massa","hg-cont","hg-list","hg-rows","hg-cols",
+   "bt-hg-pendentes","bt-hg-massa","bt-hg-massa-ok","hg-cont","hg-list","hg-rows","hg-cols",
    "bt-hg-add","pop-hg-add","pop-hg-add-lista","in-busca-hg-add","hg-add-cab","bt-hg-fora","ct-hg-fora",
    "bt-hg-grava-nao","bt-hg-grava-sim",
    "hg-lote","hg-lote-msg","bt-hg-descartar","bt-hg-aplicar",
@@ -3487,7 +3489,9 @@ function hgTituloOrd(c, on){
 function renderHgCols(){
   if(!el["hg-cols"]) return;
   aplicarCssColunas();
-  el["hg-cols"].innerHTML = colunasCabecalho("homolog", HG_COLUNAS).map(function(c){
+  el["hg-cols"].innerHTML = (state.hgSelModo
+    ? '<span class="hg-sel"><input type="checkbox" data-sel-todas="1" title="Selecionar todas as tarefas da lista"></span>' : '')
+  + colunasCabecalho("homolog", HG_COLUNAS).map(function(c){
     var dentro;
     if(c.ord){
       var on = state.hgSort.col === c.ord;
@@ -3499,6 +3503,15 @@ function renderHgCols(){
     }
     return '<span class="'+c.cls+'"'+moverAttr("homolog", c)+(c.tit ? ' title="'+esc(c.tit)+'"' : '')+(c.w ? ' style="width:'+c.w+'px"' : '')+'>'+dentro+'</span>';
   }).join("");
+  var selTodas = el["hg-cols"].querySelector("[data-sel-todas]");
+  if(selTodas){
+    var vis = hgDerivados().visiveis;
+    selTodas.checked = vis.length > 0 && vis.every(function(t){ return state.hgSel[t.key]; });
+    selTodas.onchange = function(){
+      vis.forEach(function(t){ if(selTodas.checked) state.hgSel[t.key] = true; else delete state.hgSel[t.key]; });
+      renderHomolog();
+    };
+  }
   el["hg-cols"].querySelectorAll("[data-ord]").forEach(function(b){
     b.onclick = function(){ hgOrdenarPor(b.getAttribute("data-ord")); };
   });
@@ -3672,6 +3685,7 @@ function linhaHomolog(t){
   var prox = hgNaProxima(t);
   var v = hgVersaoDe(t);
   return '<div class="hg-row'+(marcada?" testada":"")+(fora?" fora":"")+(prox?" proxima":"")+'" data-key="'+encodeURIComponent(t.key)+'">'
+    + (state.hgSelModo ? '<span class="hg-sel"><input type="checkbox" data-sel="1"'+(state.hgSel[t.key] ? " checked" : "")+' title="Selecionar para alterar a versão"></span>' : '')
     + '<span class="hg-marca"><button type="button" data-marca="1" class="'+(marcada?"on":"")+'" title="'
     +   (marcada ? "Testada em homologação geral"+(quando?" em "+quando:"")+" — clique para desmarcar"
                  : "Marcar como testada em homologação geral")+'">'+icon("check",12)+'</button></span>'
@@ -3746,6 +3760,7 @@ function renderHomolog(){
   el["bt-hg-grava-sim"].classList.toggle("on", hgGravaJira());
   if(hgGravaJira() && state.aba === "homolog") carregarVersoesJira(false);
   renderLote();
+  atualizarBotaoMassa();
 
   /* O botão das removidas só aparece quando há o que mostrar — e continua
      aparecendo enquanto a vista está aberta, senão ele sumiria debaixo do
@@ -3823,6 +3838,13 @@ function ligarLinhasHomolog(){
     var key = decodeURIComponent(row.getAttribute("data-key"));
     var bt = row.querySelector("[data-marca]");
     if(bt) bt.onclick = function(){ alternarHomolog(key); };
+    var cs = row.querySelector("[data-sel]");
+    if(cs) cs.onchange = function(){
+      if(cs.checked) state.hgSel[key] = true; else delete state.hgSel[key];
+      atualizarBotaoMassa();
+      var td = el["hg-cols"] && el["hg-cols"].querySelector("[data-sel-todas]");
+      if(td){ var vis = hgDerivados().visiveis; td.checked = vis.length > 0 && vis.every(function(t){ return state.hgSel[t.key]; }); }
+    };
     /* "change", e não "input": a observação é campo de texto e cada tecla
        marcaria o pacote como sujo — no automático isso seria uma publicação
        (e uma recarga geral) por letra digitada. */
@@ -4030,18 +4052,42 @@ function preencherLote(p, visiveisDe){
   el["bt-"+p+"-descartar"].disabled = ocupado;
 }
 
-/* Versão em massa: escolhe-se o campo (corrigida ou entrega), a versão e as
-   tarefas da lista que está na tela. NÃO grava nada no Jira: só preenche o
-   rascunho de cada tarefa — o mesmo das caixas por linha —, e quem grava
-   continua sendo o "Aplicar no Jira", com a confirmação de sempre. */
-function abrirVersaoEmMassa(){
-  if(!hgGravaJira()){
-    avisar("info","Ligue \"Versão grava no Jira\" (Sim) na barra da Homologação para alterar versões em massa.");
-    return;
+/* Versão em massa. O botão liga um modo de seleção: cada tarefa ganha uma
+   caixinha, a pessoa marca uma a uma e confirma; a janela pede o campo
+   (corrigida, entrega ou as duas) e a versão. NÃO grava nada no Jira: só
+   preenche o rascunho de cada tarefa — o mesmo das caixas por linha —, e quem
+   grava continua sendo o "Aplicar no Jira", com a confirmação de sempre. */
+function alternarModoMassa(){
+  if(!state.hgSelModo){
+    if(!hgGravaJira()){
+      avisar("info","Ligue \"Versão grava no Jira\" (Sim) na barra da Homologação para alterar versões em massa.");
+      return;
+    }
+    if(state.hgGravando || state.carregando) return;
   }
-  if(state.hgGravando || state.carregando) return;
-  var lista = hgDerivados().visiveis;
-  if(!lista.length){ avisar("info","Não há tarefas na lista para alterar."); return; }
+  state.hgSelModo = !state.hgSelModo;
+  state.hgSel = {};
+  renderHgCols();
+  renderHomolog();
+}
+function selecionadasMassa(){
+  return Object.keys(state.hgSel).filter(function(k){ return state.hgSel[k] && tarefaPorChave(k); });
+}
+function atualizarBotaoMassa(){
+  if(!el["bt-hg-massa"]) return;
+  if(state.hgSelModo && !hgGravaJira()){ state.hgSelModo = false; state.hgSel = {}; }
+  var on = state.hgSelModo;
+  el["bt-hg-massa"].classList.toggle("btn-on", on);
+  el["bt-hg-massa"].innerHTML = on ? icon("x",14)+" Cancelar seleção" : icon("flask",14)+" Versão em massa";
+  var n = on ? selecionadasMassa().length : 0;
+  el["bt-hg-massa-ok"].classList.toggle("hidden", !on);
+  el["bt-hg-massa-ok"].classList.add("btn-primary");
+  el["bt-hg-massa-ok"].disabled = !n;
+  el["bt-hg-massa-ok"].innerHTML = icon("check",14)+" Alterar versão ("+n+")";
+}
+function abrirVersaoEmMassa(){
+  var chaves = selecionadasMassa();
+  if(!chaves.length) return;
   var futuras = versoesBaseAjuste().futuras, base = versoesBaseAjuste().base.filter(function(v){ return futuras.indexOf(v) === -1; });
   function opt(v){ return '<option value="'+esc(v)+'">'+esc(v)+'</option>'; }
   var opcoes = '<option value="">Escolha a versão…</option>'
@@ -4051,60 +4097,54 @@ function abrirVersaoEmMassa(){
   var fundo = document.createElement("div");
   fundo.className = "captura";
   fundo.style.cssText = "background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;";
-  fundo.innerHTML = '<div class="pop" style="position:relative;top:0;width:560px;max-width:94vw;">'
-    + '<div class="pop-cab"><b>Alterar versão em massa</b></div>'
+  fundo.innerHTML = '<div class="pop" style="position:relative;top:0;width:440px;max-width:94vw;">'
+    + '<div class="pop-cab"><b>Alterar versão de '+chaves.length+' tarefa'+(chaves.length===1?"":"s")+'</b></div>'
     + '<div style="padding:var(--sp-3);font-size:var(--fs-sm);line-height:1.6;display:flex;flex-direction:column;gap:var(--sp-2);">'
     +   '<label>Campo<br><select class="sel-inline" data-m="campo" style="width:100%">'
-    +     '<option value="corr">Versão corrigida</option><option value="ent">Versão de entrega</option></select></label>'
-    +   '<label>Nova versão<br><select class="sel-inline" data-m="versao" style="width:100%">'+opcoes+'</select></label>'
-    +   '<div style="display:flex;align-items:center;justify-content:space-between;">'
-    +     '<label><input type="checkbox" data-m="todas" checked> Selecionar todas</label>'
-    +     '<span data-m="cont" style="color:var(--text-faint);"></span></div>'
-    +   '<div class="lote-lista" style="max-height:300px;">'
-    +     lista.map(function(t){
-            return '<label style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="'+esc(t.summary||"")+'">'
-              + '<input type="checkbox" data-k="'+esc(t.key)+'" checked> <b>'+esc(t.key)+'</b>  '+esc(t.summary||"")+'</label>';
-          }).join("")
-    +   '</div>'
+    +     '<option value="corr">Versão corrigida</option><option value="ent">Versão de entrega</option>'
+    +     '<option value="ambas">As duas (corrigida e entrega)</option></select></label>'
+    +   '<label data-m="l-corr"><span data-m="t-corr">Nova versão</span><br><select class="sel-inline" data-m="v-corr" style="width:100%">'+opcoes+'</select></label>'
+    +   '<label data-m="l-ent" class="hidden">Nova versão de entrega<br><select class="sel-inline" data-m="v-ent" style="width:100%">'+opcoes+'</select></label>'
     +   '<span style="color:var(--text-faint);">Isto só prepara a alteração. Nada vai para o Jira até você clicar em Aplicar no Jira.</span>'
     + '</div>'
     + '<div style="display:flex;gap:var(--sp-2);justify-content:flex-end;padding:var(--sp-3);border-top:1px solid var(--border);">'
     +   '<button class="btn" data-m="nao">Cancelar</button>'
     +   '<button class="btn btn-primary" data-m="sim">Preparar alteração</button></div></div>';
   function q(n){ return fundo.querySelector('[data-m="'+n+'"]'); }
-  function marcadas(){ return Array.prototype.slice.call(fundo.querySelectorAll("[data-k]")).filter(function(c){ return c.checked; }); }
+  function campos(){ var c = q("campo").value; return c === "ambas" ? ["corr","ent"] : [c]; }
   function atualizar(){
-    var n = marcadas().length;
-    q("cont").textContent = n+" de "+lista.length+" selecionada"+(lista.length===1?"":"s");
-    q("sim").disabled = !n || !q("versao").value;
-    q("todas").checked = n === lista.length;
+    var cs = campos();
+    q("l-corr").classList.toggle("hidden", cs.indexOf("corr") === -1);
+    q("l-ent").classList.toggle("hidden", cs.indexOf("ent") === -1);
+    q("t-corr").textContent = cs.length === 2 ? "Nova versão corrigida" : (cs[0] === "ent" ? "Nova versão de entrega" : "Nova versão corrigida");
+    if(cs[0] === "ent" && cs.length === 1){ /* uma só caixa: a de entrega usa a primeira */ }
+    q("sim").disabled = !cs.every(function(c){ return q("v-"+(cs.length===1 ? "corr" : c)).value; });
   }
   function fechar(){ fundo.remove(); }
-  q("todas").onchange = function(){
-    var on = q("todas").checked;
-    fundo.querySelectorAll("[data-k]").forEach(function(c){ c.checked = on; });
-    atualizar();
-  };
-  fundo.querySelectorAll("[data-k]").forEach(function(c){ c.onchange = atualizar; });
-  q("versao").onchange = atualizar;
+  q("campo").onchange = atualizar; q("v-corr").onchange = atualizar; q("v-ent").onchange = atualizar;
   q("nao").onclick = fechar;
   fundo.onclick = function(e){ if(e.target === fundo) fechar(); };
   q("sim").onclick = function(){
-    var campo = q("campo").value, valor = q("versao").value, C = CAMPO_VERSAO[campo], mapa = C.rascunho();
-    var n = 0;
-    marcadas().forEach(function(c){
-      var t = tarefaPorChave(c.getAttribute("data-k"));
-      if(!t) return;
-      if(textoVersoes(C.atual(t)) === textoVersoes(novasDoValor(valor))) delete mapa[t.key];
-      else { mapa[t.key] = valor; n++; }
+    var cs = campos(), n = 0, valores = {};
+    cs.forEach(function(c){ valores[c] = q("v-"+(cs.length===1 ? "corr" : c)).value; });
+    cs.forEach(function(campo){
+      var C = CAMPO_VERSAO[campo], mapa = C.rascunho(), valor = valores[campo];
+      chaves.forEach(function(k){
+        var t = tarefaPorChave(k);
+        if(!t) return;
+        if(textoVersoes(C.atual(t)) === textoVersoes(novasDoValor(valor))) delete mapa[k];
+        else { mapa[k] = valor; n++; }
+      });
     });
     salvarRascunho();
     fechar();
+    state.hgSelModo = false; state.hgSel = {};
+    renderHgCols();
     renderVersaoAbas();
     avisar(n ? "info" : "warn", n
-      ? n+" tarefa"+(n===1?"":"s")+" com "+C.nome+" alterada para "+(valor===HG_SEM ? "sem versão" : valor)
+      ? n+" alteraç"+(n===1?"ão preparada":"ões preparadas")+" em "+chaves.length+" tarefa"+(chaves.length===1?"":"s")
         +". Confira e clique em Aplicar no Jira para gravar."
-      : "Todas as selecionadas já estavam nessa versão — nada a alterar.");
+      : "As tarefas selecionadas já estavam nessa versão — nada a alterar.");
   };
   document.body.appendChild(fundo);
   atualizar();
@@ -4537,7 +4577,8 @@ function ligarEventos(){
   el["bt-hg-grava-sim"].onclick = function(){ trocarGravaJira(true); };
   el["bt-hg-aplicar"].onclick = aplicarRascunho;
   el["bt-hg-descartar"].onclick = descartarRascunho;
-  el["bt-hg-massa"].onclick = abrirVersaoEmMassa;
+  el["bt-hg-massa"].onclick = alternarModoMassa;
+  el["bt-hg-massa-ok"].onclick = abrirVersaoEmMassa;
   el["bt-hg-pendentes"].onclick = function(){ state.hgSoPendentes = !state.hgSoPendentes; renderHomolog(); };
   el["bt-hg-add"].onclick = function(){
     togglePop("pop-hg-add", function(){
