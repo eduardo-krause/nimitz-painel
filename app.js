@@ -321,6 +321,9 @@ function infoCliente(t){
   var partes = String(t.cliente||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
   var ext = partes.filter(function(p){ return !ehInterno(p); });
   if(ext.length) return {externo:true, nome:ext.join(", ")};
+  /* Classificação "Legislação" (customfield_10180) não é demanda interna, mesmo
+     com cliente VIASOFT: aparece com esse nome e continua no "Só externos". */
+  if(norm(t.classifMelhoria)==="legislacao") return {externo:true, nome:"Legislação"};
   /* Sem cliente externo no campo não quer dizer interna: o cliente pode não
      estar cadastrado no Jira ainda (ex.: NMTZ-12658, cliente VIASOFT-7). Chamado
      aberto no suporte (ticket real — "0" e vazio não contam — ou aberto pelo Movidesk) é externo;

@@ -1,5 +1,12 @@
 [
  {
+  "v": "20261223a",
+  "data": "23/12/2026",
+  "itens": [
+   "Tarefas classificadas como Legislação aparecem como Legislação (não mais Interna) e continuam no filtro Só externos"
+  ]
+ },
+ {
   "v": "20261221e",
   "data": "21/12/2026",
   "itens": [
