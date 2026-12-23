@@ -321,9 +321,6 @@ function infoCliente(t){
   var partes = String(t.cliente||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
   var ext = partes.filter(function(p){ return !ehInterno(p); });
   if(ext.length) return {externo:true, nome:ext.join(", ")};
-  /* Classificação "Legislação" (customfield_10180) não é demanda interna, mesmo
-     com cliente VIASOFT: aparece com esse nome e continua no "Só externos". */
-  if(norm(t.classifMelhoria)==="legislacao") return {externo:true, nome:"Legislação"};
   /* Sem cliente externo no campo não quer dizer interna: o cliente pode não
      estar cadastrado no Jira ainda (ex.: NMTZ-12658, cliente VIASOFT-7). Chamado
      aberto no suporte (ticket real — "0" e vazio não contam — ou aberto pelo Movidesk) é externo;
@@ -399,7 +396,7 @@ var state = {
   /* Padrão: só as 11 colunas originais visíveis. As demais existem no
      seletor de Colunas — com todas ligadas de uma vez a tabela fica
      larga demais para qualquer tela. */
-  ocultas: ["versoes","impedida","updated","resolvido","rank"].concat(["assignee","reporter","creator","analistaReq","analiseTecnica","ux","devOrigem","reqOrigem","testeOrigem","squad","modulo","rotina","impacto","clienteNimitz","origemBug","classifBug","criticidadeBug","bugGerado","classifMelhoria","gerarDpu","iaRequisitos","iaTestes","iaDesenv","motivoReprovT","motivoReprovA","resolucao","catStatus","versaoEntrega","versoesAfet","componentes","etiquetas","pai","tarefaOrigem","branch","motivoReprov","criado","primeiraResp","prazoBug","estDesenv","estRequisitos","estUX","estAnaliseTec","qtdReprov","qtdMotivos","qtdReprovAnt","gut","tempoGasto","razaoTrab"]),
+  ocultas: ["versoes","impedida","updated","resolvido","rank"].concat(["assignee","reporter","creator","analistaReq","analiseTecnica","ux","devOrigem","reqOrigem","testeOrigem","squad","modulo","rotina","impacto","clienteNimitz","origemBug","classifBug","criticidadeBug","bugGerado","gerarDpu","iaRequisitos","iaTestes","iaDesenv","motivoReprovT","motivoReprovA","resolucao","catStatus","versaoEntrega","versoesAfet","componentes","etiquetas","pai","tarefaOrigem","branch","motivoReprov","criado","primeiraResp","prazoBug","estDesenv","estRequisitos","estUX","estAnaliseTec","qtdReprov","qtdMotivos","qtdReprovAnt","gut","tempoGasto","razaoTrab"]),
   menuTab: null,            // popover aberto na aba de tabela
   /* Abre pela chave decrescente: o numero do NMTZ cresce com o tempo, entao
      isso poe a tarefa mais nova no topo. ordenadas() compara o sufixo
@@ -4748,7 +4745,7 @@ var GRADE_PAINEL = {checklist:"#painel-checklist", homolog:"#painel-homolog"};
 var GRADE_LINHA = {checklist:[".cl-cols",".cl-row"], homolog:[".hg-cols",".hg-row"]};
 
 state.colunas = {tarefas:OCULTAS_PADRAO.slice(), versoes:OCULTAS_PADRAO.slice(),
-  checklist:{ocultas:[], extras:[]}, homolog:{ocultas:[], extras:[]}};
+  checklist:{ocultas:[], extras:["classifMelhoria"]}, homolog:{ocultas:[], extras:["classifMelhoria"]}, classifOk:1};
 /* state.ocultas continua existindo para o código da tabela, mas agora aponta
    para a escolha da aba aberta (Tarefas ou Versões). */
 function abaDaTabela(){ return state.aba === "versoes" ? "versoes" : "tarefas"; }
@@ -4780,6 +4777,17 @@ function adotarColunas(c){
     var ex = listaDeIds(v.extras, function(id){ return !!COLUNA_POR_ID[id] && !GRADE_JA_TEM[g][id]; });
     state.colunas[g] = {ocultas:oc || [], extras:ex || []};
   });
+  /* Quem já tinha escolha salva também passa a ver a Classificação de
+     melhoria (onde está "Legislação"). Uma vez só: depois vale a escolha. */
+  if(!c.classifOk){
+    ["tarefas","versoes"].forEach(function(aba){
+      state.colunas[aba] = state.colunas[aba].filter(function(id){ return id !== "classifMelhoria"; });
+    });
+    ["checklist","homolog"].forEach(function(g){
+      if(state.colunas[g].extras.indexOf("classifMelhoria") === -1) state.colunas[g].extras.push("classifMelhoria");
+    });
+  }
+  state.colunas.classifOk = 1;
 }
 
 /* ---- servidor: a escolha segue a conta ---- */
@@ -4991,7 +4999,7 @@ function ligarColunasGrade(){
       if(b.hasAttribute("data-gnat")) return alternarColunaGrade(g, "nat", b.getAttribute("data-gnat"));
       if(b.hasAttribute("data-gext")) return alternarColunaGrade(g, "ext", b.getAttribute("data-gext"));
       var a = b.getAttribute("data-gcols");
-      if(a === "padrao") state.colunas[g] = {ocultas:[], extras:[]};
+      if(a === "padrao") state.colunas[g] = {ocultas:[], extras:["classifMelhoria"]};
       if(a === "limpar") state.colunas[g].extras = [];
       if(a){ salvarPref(); renderPopColunas(g); redesenharGrade(g); }
     });
